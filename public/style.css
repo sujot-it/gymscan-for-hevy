@@ -54,7 +54,7 @@ h1:focus { outline: 0 !important; }
 .plate dt::first-letter { text-transform: uppercase; }
 .plate dd { margin: 0; }
 .thumb img, .viewfinder img { display: block; width: 100%; object-fit: cover; border-radius: 10px; }
-.thumb img { height: 168px; }
+.thumb img { height: 240px; object-fit: contain; background: #fff; }
 .viewfinder { position: relative; overflow: hidden; border-radius: 10px; }
 .viewfinder img { max-height: 56dvh; }
 .viewfinder.qr { aspect-ratio: 1; background: var(--steel); }

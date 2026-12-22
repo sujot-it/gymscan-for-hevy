@@ -201,3 +201,11 @@ test('missing settings are named, never shown', async () => {
   assert.deepEqual(data.missing, ['SESSION_SECRET']);
   assert.ok(!JSON.stringify(data).includes('too-short'));
 });
+
+test('a match from shape alone is not called certain when look-alikes exist', async () => {
+  await login();
+  mock.state.ai = { ...aiDefault, name_source: 'shape' };
+  const { data } = await call('identify', { image: JPEG });
+  assert.equal(data.source, 'shape');
+  assert.equal(data.matches[0].confidence, 'medium');
+});
