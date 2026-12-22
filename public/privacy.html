@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy · GymScan for Hevy</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="bar"><a class="brand" href="/"><img src="/icon.svg" alt="" width="28" height="28">GymScan</a></header>
+  <main class="prose">
+    <h1>Privacy</h1>
+    <p>GymScan for Hevy is an independent student project. Hevy does not run, sponsor or endorse it.</p>
+    <h2>What it can access</h2>
+    <p>GymScan asks Hevy for one permission: to read and edit your routines. Hevy also shares your username and profile picture with every connected app. GymScan shows your username and does not use the picture. It cannot see your workouts or body measurements.</p>
+    <h2>What it does with your routines</h2>
+    <p>It lists them so you can choose one, and adds the exercise you confirm. It changes a routine only when you press the button to add or undo. Your routines are never stored and never sent to the AI provider.</p>
+    <h2>Your photos</h2>
+    <p>Your phone shrinks the photo and removes its location data. The photo then goes through our server to Anthropic, whose Claude model identifies the machine. GymScan does not keep a copy. Anthropic handles it under its <a href="https://www.anthropic.com/legal/commercial-terms">commercial terms</a>, which set how long it may be kept. Try to keep other people out of the picture.</p>
+    <h2>QR codes</h2>
+    <p>Your phone reads the code. If it holds a web link, our server opens it to find the machine's name, then sends the link and the page's title and description to Anthropic. The camera picture stays on your phone when you use the QR scanner. GymScan does not keep the link.</p>
+    <h2>What is stored</h2>
+    <p>There is no database. Your Hevy login is kept in an encrypted cookie in your own browser for up to 30 days. If your Hevy login ends while you are adding a machine, that machine is remembered in your browser until you connect again. Vercel hosts the site and may keep technical logs, such as IP addresses, for a short time.</p>
+    <h2>Why this is allowed</h2>
+    <p>We process this data to provide the feature you ask for (Article 6(1)(b) GDPR). Nothing is sold, used for advertising or used to train AI models by GymScan.</p>
+    <h2>Stopping and your rights</h2>
+    <p>Press Disconnect in GymScan to delete the cookie. To withdraw access completely, open Hevy, go to your profile settings, then “Apps and AI plugins”. You can ask for access, correction or deletion, and you can complain to your data protection authority.</p>
+    <p id="contact"></p>
+  </main>
+  <script type="module" src="/privacy.js"></script>
+</body>
+</html>
