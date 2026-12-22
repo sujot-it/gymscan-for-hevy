@@ -1,1 +1,0 @@
-{ "name": "GymScan for Hevy", "short_name": "GymScan", "start_url": "/", "display": "standalone", "background_color": "#e9e8e2", "theme_color": "#e9e8e2", "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
