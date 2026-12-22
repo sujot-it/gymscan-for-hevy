@@ -191,3 +191,13 @@ test('QR links cannot reach private addresses', async () => {
   await readLink(new URL('https://a.example/'), async (url) => { asked.push(url.href); return { status: 302, location: 'http://169.254.169.254/', body: '' }; });
   assert.deepEqual(asked, ['https://a.example/']);
 });
+
+test('missing settings are named, never shown', async () => {
+  const saved = process.env.SESSION_SECRET;
+  process.env.SESSION_SECRET = 'too-short';
+  const { status, data } = await call('me');
+  process.env.SESSION_SECRET = saved;
+  assert.equal(status, 200);
+  assert.deepEqual(data.missing, ['SESSION_SECRET']);
+  assert.ok(!JSON.stringify(data).includes('too-short'));
+});

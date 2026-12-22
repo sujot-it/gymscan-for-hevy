@@ -29,7 +29,8 @@ const store = {
 };
 
 const announce = (text) => { document.querySelector('#live').textContent = text; };
-const errorText = (code) => t.errors[code] ?? t.errors.unexpected;
+const errorText = (code) => (t.errors[code] ?? t.errors.unexpected)
+  + (code === 'not_configured' && state.me?.missing?.length ? ` (${state.me.missing.join(', ')})` : '');
 
 function show(...nodes) {
   view += 1;
@@ -66,7 +67,7 @@ async function api(path, body) {
     return await (path === 'identify' ? run() : locked(run));
   } catch (error) {
     if (error.code === 'login_expired' || error.code === 'login_required') {
-      state.me = { connected: false };
+      state.me = { ...state.me, connected: false };
       if (state.machine) remember(state.machine);
       landing(errorText(error.code));
       throw Object.assign(error, { handled: true });
@@ -99,7 +100,7 @@ function frame() {
 async function disconnect() {
   try {
     await api('logout', {});
-    state.me = { connected: false };
+    state.me = { ...state.me, connected: false };
     state.routines = null;
     landing(t.disconnected);
   } catch (error) { home(errorText(error.code)); }
