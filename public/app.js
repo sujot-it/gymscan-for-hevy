@@ -382,12 +382,14 @@ function machineScreen(machine) {
 
   const numberField = (key, label, min, max) => {
     const input = h('input', {
-      type: 'number', inputmode: 'numeric', min, max, value: form[key], 'aria-label': label,
+      type: 'number', inputmode: 'numeric', min, max, value: form[key], 'aria-label': label, 'data-key': key,
+      onfocus: () => input.select(),
       onchange: () => {
         form[key] = Math.min(max, Math.max(min, Math.round(Number(input.value)) || min));
         if (key === 'repsMin' && form.repsMax < form.repsMin) form.repsMax = form.repsMin;
         if (key === 'repsMax' && form.repsMin > form.repsMax) form.repsMin = form.repsMax;
-        fields.replaceChildren(...drawFields());
+        // Update the boxes in place: redrawing them would swallow the next tap.
+        for (const box of fields.querySelectorAll('input[data-key]')) box.value = form[box.dataset.key];
       },
     });
     return input;
