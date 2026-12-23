@@ -382,24 +382,30 @@ function machineScreen(machine) {
 
   const numberField = (key, label, min, max) => {
     const input = h('input', {
-      type: 'number', inputmode: 'numeric', min, max, value: form[key], 'aria-label': label, 'data-key': key,
-      onfocus: () => input.select(),
+      type: 'number', inputmode: 'numeric', min, max, value: form[key], 'aria-label': label,
       onchange: () => {
         form[key] = Math.min(max, Math.max(min, Math.round(Number(input.value)) || min));
-        if (key === 'repsMin' && form.repsMax < form.repsMin) form.repsMax = form.repsMin;
-        if (key === 'repsMax' && form.repsMin > form.repsMax) form.repsMin = form.repsMax;
-        // Update the boxes in place: redrawing them would swallow the next tap.
-        for (const box of fields.querySelectorAll('input[data-key]')) box.value = form[box.dataset.key];
+        input.value = form[key];
       },
     });
     return input;
   };
+  // Menus instead of typing: quicker with one hand, and no keyboard in the way.
+  const REPS = [...Array.from({ length: 30 }, (_, i) => i + 1), 35, 40, 50, 60, 80, 100];
+  const repsMenu = (key, label) => h('select', {
+    'aria-label': label, 'data-key': key,
+    onchange: (event) => {
+      form[key] = Number(event.target.value);
+      if (form.repsMin > form.repsMax) form[key === 'repsMin' ? 'repsMax' : 'repsMin'] = form[key];
+      for (const menu of fields.querySelectorAll('select[data-key]')) menu.value = form[menu.dataset.key];
+    },
+  }, REPS.map((n) => h('option', { value: n, selected: n === form[key] }, String(n))));
   const step = (by, label, text) => h('button', { class: 'step', 'aria-label': label, onclick: () => { form.sets = Math.min(10, Math.max(1, form.sets + by)); fields.querySelector('output').textContent = form.sets; } }, text);
   const drawFields = () => timed
     ? [h('div', { class: 'field' }, h('span', {}, t.minutes), numberField('minutes', t.minutes, 1, 180))]
     : [
       h('div', { class: 'field' }, h('span', {}, t.sets), h('div', { class: 'stepper' }, step(-1, t.lessSets, '−'), h('output', {}, String(form.sets)), step(1, t.moreSets, '+'))),
-      h('div', { class: 'field' }, h('span', {}, t.reps), h('div', { class: 'range' }, numberField('repsMin', t.minReps, 1, 100), t.repsTo, numberField('repsMax', t.maxReps, 1, 100))),
+      h('div', { class: 'field' }, h('span', {}, t.reps), h('div', { class: 'range' }, repsMenu('repsMin', t.minReps), t.repsTo, repsMenu('repsMax', t.maxReps))),
       h('div', { class: 'field' }, h('span', {}, t.rest), h('select', { 'aria-label': t.rest, onchange: (e) => { form.rest = Number(e.target.value); } },
         [0, 60, 90, 120, 150, 180, 240].map((s) => h('option', { value: s, selected: s === form.rest }, `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`)))),
     ];
