@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import { startServer } from '../scripts/dev-server.js';
+import { library, machines } from '../public/catalog.js';
 import { isPublic, parseLink, readLink } from '../lib/link.js';
 import { seedRoutines, startMock, useMock } from './mock.js';
 
@@ -222,4 +223,30 @@ test('a general Panatta link falls back to the placard, with the list of codes',
   const page = await readLink(new URL('https://www.panattasport.com/it/product/monolith.html'), async () => ({ status: 403, body: '' }));
   assert.equal(page.maker, 'Panatta');
   assert.equal(page.machine, undefined);
+});
+
+test('a gym tour becomes one routine, in order', async () => {
+  await login();
+  const plank = library.find((e) => e.title === 'Plank');
+  const exercises = [ADD, { exerciseId: '7EB3F7C3', sets: 4, repsMin: 6, repsMax: 10, rest: 150 }, { exerciseId: plank.id, sets: 2, seconds: 45, rest: 60 }];
+  const { data } = await call('create', { title: 'New gym', exercises });
+  assert.deepEqual([data.title, data.count, data.verified], ['New gym', 3, true]);
+  const saved = mock.state.routines.at(-1).exercises;
+  assert.deepEqual(saved.map((e) => e.exercise_template_id), exercises.map((e) => e.exerciseId));
+  assert.deepEqual([saved[1].sets.length, saved[1].sets[0].rep_range, saved[1].rest_seconds], [4, { start: 6, end: 10 }, 150]);
+  assert.deepEqual(saved[2].sets.map((s) => s.duration_seconds), [45, 45]);
+});
+
+test('a gym tour with a bad exercise saves nothing', async () => {
+  await login();
+  const count = mock.state.routines.length;
+  for (const body of [{ title: 'X', exercises: [ADD, { ...ADD, sets: 0 }] }, { title: 'X', exercises: [] }, { title: ' ', exercises: [ADD] }, { title: 'X', exercises: Array(31).fill(ADD) }, { title: 'X', exercises: [null] }]) {
+    assert.equal((await call('create', body)).status, 400);
+  }
+  assert.equal(mock.state.routines.length, count);
+});
+
+test('the photo can only match machines, search covers the whole library', () => {
+  assert.ok(machines.length > 100 && library.length > 350);
+  assert.ok(library.some((e) => e.title === 'Squat (Barbell)') && !machines.some((e) => e.title === 'Squat (Barbell)'));
 });

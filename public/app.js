@@ -1,10 +1,11 @@
-import { catalog } from './catalog.js';
+import { library, planOf } from './catalog.js';
 import { language, muscle, t } from './i18n.js';
 
-const byId = new Map(catalog.map((e) => [e.id, e]));
+const byId = new Map(library.map((e) => [e.id, e]));
 const app = document.querySelector('#app');
 const PENDING = 'gymscan.pending';
-const state = { me: null, machine: null, routines: null };
+const TOUR = 'gymscan.tour';
+const state = { me: null, machine: null, routines: null, tour: { active: false, title: '', items: [] } };
 let view = 0; // goes up on every screen change, so late answers can be ignored
 
 /* Small helpers */
@@ -34,7 +35,7 @@ const errorText = (code) => (t.errors[code] ?? t.errors.unexpected)
 
 function show(...nodes) {
   view += 1;
-  app.replaceChildren(...nodes.filter(Boolean));
+  app.replaceChildren(...nodes.flat().filter(Boolean));
   window.scrollTo(0, 0);
   app.querySelector('h1')?.setAttribute('tabindex', '-1');
   app.querySelector('h1')?.focus({ preventScroll: true });
@@ -87,6 +88,103 @@ function recall() {
   } catch { return null; }
 }
 
+/* Gym tour: scan several machines, then save them as one routine. The list survives a closed tab. */
+
+const saveTour = () => store.set(TOUR, JSON.stringify(state.tour));
+
+function loadTour() {
+  try {
+    const saved = JSON.parse(store.get(TOUR));
+    const items = saved.items.filter((item) => byId.has(item.exerciseId) && item.form);
+    state.tour = { active: Boolean(saved.active), title: String(saved.title ?? ''), items };
+  } catch { /* nothing saved yet */ }
+}
+
+const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+function summary({ exerciseId, form }) {
+  const plan = planOf(byId.get(exerciseId));
+  if (plan === 'minutes') return `${form.minutes} ${t.min}`;
+  const work = plan === 'seconds' ? `${form.seconds} ${t.sec}` : form.repsMin === form.repsMax ? form.repsMin : `${form.repsMin}–${form.repsMax}`;
+  return `${form.sets} × ${work}, ${clock(form.rest)}`;
+}
+
+function tourScreen(message) {
+  const { tour } = state;
+  state.machine = null;
+  frame();
+  const { items } = tour;
+  const titleOf = (item) => byId.get(item.exerciseId).title;
+  const again = (text) => { saveTour(); tourScreen(text); };
+  const move = (i, by) => { items.splice(i + by, 0, ...items.splice(i, 1)); again(); };
+  const drop = (i) => {
+    const [item] = items.splice(i, 1);
+    again(h('span', {}, t.removed(titleOf(item)), ' ', h('button', { class: 'link', onclick: () => { items.splice(i, 0, item); again(); } }, t.putBack)));
+  };
+
+  const counts = new Map();
+  for (const item of items) { const { muscle: m } = byId.get(item.exerciseId); counts.set(m, (counts.get(m) ?? 0) + 1); }
+  const name = h('input', { type: 'text', maxlength: 60, value: tour.title || t.tourDefault, oninput: () => { tour.title = name.value; saveTour(); ready(); } });
+  const error = h('div');
+  const save = h('button', { class: 'button dark', onclick: saveAll }, t.tourSave(items.length));
+  const ready = () => { save.disabled = !name.value.trim(); };
+
+  async function saveAll() {
+    save.disabled = true;
+    save.textContent = t.tourSaving;
+    error.replaceChildren();
+    const mine = view;
+    try {
+      const result = await api('create', { title: name.value, exercises: items.map((item) => ({ ...item.form, exerciseId: item.exerciseId })) });
+      state.tour = { active: false, title: '', items: [] };
+      saveTour();
+      state.routines = null;
+      if (mine === view) tourDone(result, items);
+    } catch (e) {
+      if (e.handled || mine !== view) return;
+      // The request may have reached Hevy, so ask to look there before saving again.
+      error.replaceChildren(alertBox(errorText(['offline', 'hevy_unreachable'].includes(e.code) ? 'hevy_error' : e.code)));
+      save.textContent = t.tourSave(items.length);
+      ready();
+    }
+  }
+
+  const full = items.length >= 30;
+  show(
+    h('button', { class: 'link', onclick: () => { tour.active = false; saveTour(); home(); } }, `← ${t.tourLeave}`),
+    message && alertBox(message),
+    h('h1', {}, t.tourTitle),
+    items.length === 0 && h('p', { class: 'lead' }, t.tourEmpty),
+    items.length > 0 && h('label', { class: 'field' }, h('span', {}, t.tourName), name),
+    items.length > 0 && h('ol', { class: 'stack tour' }, items.map((item, i) => h('li', { class: 'slab' },
+      h('button', { class: 'item', 'aria-label': t.edit(titleOf(item)), onclick: () => machineScreen({ ...item, editing: i }) },
+        h('span', { class: 'slab-title' }, titleOf(item)), h('span', { class: 'slab-note' }, summary(item))),
+      h('div', { class: 'tools' },
+        h('button', { 'aria-label': t.moveUp(titleOf(item)), disabled: i === 0, onclick: () => move(i, -1) }, '↑'),
+        h('button', { 'aria-label': t.moveDown(titleOf(item)), disabled: i === items.length - 1, onclick: () => move(i, 1) }, '↓'),
+        h('button', { 'aria-label': t.remove(titleOf(item)), onclick: () => drop(i) }, '×'))))),
+    items.length > 0 && h('p', { class: 'hint' }, `${t.tourMuscles}: ${[...counts].map(([m, n]) => (n > 1 ? `${muscle(m)} (${n})` : muscle(m))).join(', ')}`),
+    full ? h('p', { class: 'hint' }, t.tourFull) : [
+      items.length === 0 && photoInput(t.tourFirst, 'button primary', true),
+      h('button', { class: 'button', onclick: scanQr }, t.tourQr),
+      h('div', { class: 'pair' }, photoInput(t.choosePhoto, 'button', false), h('button', { class: 'button', onclick: () => search() }, t.searchInstead)),
+    ],
+    error,
+    items.length > 0 && h('div', { class: 'dock pair' }, !full && photoInput(t.tourNext, 'button primary', true), save),
+  );
+}
+
+function tourDone(result, items) {
+  show(
+    h('h1', {}, result.title),
+    result.verified ? h('p', { class: 'lead' }, t.tourDone(result.count)) : alertBox(t.tourCheck),
+    h('ol', { class: 'stack tour' }, items.map((item) => h('li', { class: 'slab' },
+      h('div', { class: 'item' }, h('span', { class: 'slab-title' }, byId.get(item.exerciseId).title), h('span', { class: 'slab-note' }, summary(item)))))),
+    h('button', { class: 'button primary', onclick: () => home() }, t.scanNext),
+  );
+  announce(result.title);
+}
+
 /* Screens */
 
 function frame() {
@@ -130,6 +228,7 @@ function photoInput(label, className, capture) {
 }
 
 function home(message) {
+  if (state.tour.active) return tourScreen(message);
   state.machine = null;
   frame();
   show(
@@ -138,6 +237,8 @@ function home(message) {
     h('p', { class: 'lead' }, t.homeText),
     photoInput(t.takePhoto, 'button primary shutter', true),
     h('button', { class: 'button dark', onclick: scanQr }, t.scanQr),
+    h('button', { class: 'button dark', onclick: () => { state.tour.active = true; saveTour(); tourScreen(); } },
+      state.tour.items.length ? t.tourResume(state.tour.items.length) : t.tourStart),
     h('div', { class: 'pair' }, photoInput(t.choosePhoto, 'button', false), h('button', { class: 'button', onclick: () => search() }, t.searchInstead)),
   );
 }
@@ -283,7 +384,10 @@ function search() {
   const results = h('ul', { class: 'results' });
   const update = () => {
     const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
-    const found = catalog.filter((e) => words.every((w) => `${e.title} ${muscle(e.muscle)}`.toLowerCase().includes(w)));
+    const rank = (e) => (words.length && !e.title.toLowerCase().startsWith(words[0]) ? 2 : 0) + (e.machine ? 0 : 1);
+    const found = library
+      .filter((e) => words.every((w) => `${e.title} ${muscle(e.muscle)}`.toLowerCase().includes(w)))
+      .sort((a, b) => rank(a) - rank(b));
     results.replaceChildren(...(found.length ? found.map((e) => h('li', {}, h('button', { onclick: () => choose(e.id) },
       h('span', {}, e.title), h('small', {}, muscle(e.muscle))))) : [h('li', { class: 'hint' }, t.noResults)]));
   };
@@ -314,11 +418,13 @@ function machineScreen(machine) {
   state.machine = machine;
   store.remove(PENDING);
   const exercise = byId.get(machine.exerciseId);
-  const timed = exercise.type === 'duration' || exercise.type.endsWith('_duration');
+  const plan = planOf(exercise);
+  const touring = state.tour.active;
+  const editing = machine.editing ?? null;
   const confidence = machine.chosen ? null : machine.matches?.find((m) => m.id === machine.exerciseId)?.confidence;
   const others = (machine.matches ?? []).filter((m) => m.id !== machine.exerciseId);
 
-  const form = { sets: 3, repsMin: 8, repsMax: 12, rest: timed ? 0 : 90, minutes: 20, note: machine.name ?? '', routineId: null, newTitle: '', ...machine.form };
+  const form = { sets: 3, repsMin: 8, repsMax: 12, rest: plan === 'minutes' ? 0 : 90, minutes: 20, seconds: 30, note: machine.name ?? '', routineId: null, newTitle: '', ...machine.form };
   machine.form = form;
   const error = h('div');
   const stack = h('div', { class: 'stack', role: 'radiogroup', 'aria-label': t.pickRoutine });
@@ -326,6 +432,10 @@ function machineScreen(machine) {
   const selected = () => state.routines?.find((r) => r.id === form.routineId);
 
   function refresh() {
+    if (touring) {
+      submit.textContent = editing === null ? t.addToList : t.saveItem;
+      return;
+    }
     const ready = form.routineId || (form.routineId === '' && form.newTitle.trim());
     submit.disabled = !ready;
     submit.textContent = !ready ? t.addPick : form.routineId ? t.addTo(selected()?.title ?? '') : t.createAdd(form.newTitle.trim());
@@ -361,14 +471,23 @@ function machineScreen(machine) {
     }
   }
 
+  function keep() {
+    const item = { exerciseId: exercise.id, name: machine.name, source: machine.source, form };
+    if (editing === null) state.tour.items.push(item);
+    else state.tour.items[editing] = item;
+    saveTour();
+    tourScreen();
+  }
+
   async function add() {
+    if (touring) return keep();
     submit.disabled = true;
     submit.textContent = t.adding;
     error.replaceChildren();
     const mine = view;
     try {
       const result = await api('add', {
-        exerciseId: exercise.id, note: form.note, sets: form.sets, repsMin: form.repsMin, repsMax: form.repsMax, rest: form.rest, minutes: form.minutes,
+        exerciseId: exercise.id, note: form.note, sets: form.sets, repsMin: form.repsMin, repsMax: form.repsMax, rest: form.rest, minutes: form.minutes, seconds: form.seconds,
         ...(form.routineId ? { routineId: form.routineId } : { newTitle: form.newTitle }),
       });
       state.routines = null;
@@ -401,13 +520,15 @@ function machineScreen(machine) {
     },
   }, REPS.map((n) => h('option', { value: n, selected: n === form[key] }, String(n))));
   const step = (by, label, text) => h('button', { class: 'step', 'aria-label': label, onclick: () => { form.sets = Math.min(10, Math.max(1, form.sets + by)); fields.querySelector('output').textContent = form.sets; } }, text);
-  const drawFields = () => timed
+  const secondsMenu = () => h('select', { 'aria-label': t.seconds, onchange: (e) => { form.seconds = Number(e.target.value); } },
+    [10, 15, 20, 30, 40, 45, 60, 90, 120, 180].map((s) => h('option', { value: s, selected: s === form.seconds }, String(s))));
+  const drawFields = () => plan === 'minutes'
     ? [h('div', { class: 'field' }, h('span', {}, t.minutes), numberField('minutes', t.minutes, 1, 180))]
     : [
       h('div', { class: 'field' }, h('span', {}, t.sets), h('div', { class: 'stepper' }, step(-1, t.lessSets, '−'), h('output', {}, String(form.sets)), step(1, t.moreSets, '+'))),
-      h('div', { class: 'field' }, h('span', {}, t.reps), h('div', { class: 'range' }, repsMenu('repsMin', t.minReps), t.repsTo, repsMenu('repsMax', t.maxReps))),
+      plan === 'seconds' ? h('div', { class: 'field' }, h('span', {}, t.seconds), secondsMenu()) : h('div', { class: 'field' }, h('span', {}, t.reps), h('div', { class: 'range' }, repsMenu('repsMin', t.minReps), t.repsTo, repsMenu('repsMax', t.maxReps))),
       h('div', { class: 'field' }, h('span', {}, t.rest), h('select', { 'aria-label': t.rest, onchange: (e) => { form.rest = Number(e.target.value); } },
-        [0, 60, 90, 120, 150, 180, 240].map((s) => h('option', { value: s, selected: s === form.rest }, `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`)))),
+        [0, 60, 90, 120, 150, 180, 240].map((s) => h('option', { value: s, selected: s === form.rest }, clock(s))))),
     ];
   const fields = h('div', { class: 'fields' }, drawFields());
   const note = h('textarea', { rows: 2, maxlength: 300, placeholder: t.noteHint, oninput: () => { form.note = note.value; } });
@@ -425,14 +546,15 @@ function machineScreen(machine) {
       h('div', { class: 'others' },
         others.map((m) => h('button', { class: 'button', onclick: () => machineScreen({ ...machine, exerciseId: m.id }) }, byId.get(m.id).title)),
         h('button', { class: 'button', onclick: search }, t.searchInstead))),
-    h('h2', {}, t.pickRoutine), stack,
+    touring && editing === null && state.tour.items.some((item) => item.exerciseId === exercise.id) && h('p', { class: 'hint' }, t.inList),
+    !touring && [h('h2', {}, t.pickRoutine), stack],
     fields,
     h('label', { class: 'field note' }, h('span', {}, t.note), note),
     error,
     h('div', { class: 'dock' }, submit),
   );
   refresh();
-  loadRoutines();
+  if (!touring) loadRoutines();
 }
 
 function done(machine, result) {
@@ -470,6 +592,7 @@ function done(machine, result) {
 
 async function start() {
   document.documentElement.lang = language;
+  loadTour();
   const problem = new URLSearchParams(location.search).get('error');
   if (location.search) history.replaceState(null, '', '/');
   try {

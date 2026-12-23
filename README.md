@@ -15,6 +15,8 @@ You sit down at a machine with a name like "Super High Row" and have no idea wha
 2. **Check.** You see the match, other likely exercises and setup tips. If it's wrong, pick another or search by name.
 3. **Add.** Choose a routine, sets, reps and rest. The machine's real name is pinned as a note, so you recognise it next time.
 
+**Build a full routine.** Walk around the gym and scan one machine after another. Put them in order, set sets, reps and rest, and save them to Hevy as one routine. Free-weight and bodyweight exercises can be added by name.
+
 ## Built to be safe with your routines
 
 Hevy replaces a whole routine on every update, so GymScan:

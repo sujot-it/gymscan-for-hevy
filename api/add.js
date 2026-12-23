@@ -11,5 +11,5 @@ export default endpoint('POST', async (req, res) => {
   const hevy = await hevyClient(req, res);
   return body.routineId
     ? addToRoutine(hevy, String(body.routineId), exercise)
-    : createRoutine(hevy, title, exercise);
+    : createRoutine(hevy, title, [exercise]);
 });
