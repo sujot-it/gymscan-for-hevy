@@ -116,7 +116,4 @@ textarea { resize: vertical; display: block; }
 .prose a { color: inherit; }
 
 @media (max-width: 359px) { h1 { font-size: 36px; } .pair { grid-auto-flow: row; } }
-@media (prefers-reduced-motion: reduce) { .viewfinder.qr { aspect-ratio: 1; background: var(--steel); }
-.viewfinder video { display: block; width: 100%; height: 100%; object-fit: cover; }
-.viewfinder.qr::after { content: ''; position: absolute; inset: 18%; border: 4px solid var(--enamel); border-radius: 10px; }
-.sweep { animation: none; } .pin { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .sweep { animation: none; } .pin { transition: none; } }

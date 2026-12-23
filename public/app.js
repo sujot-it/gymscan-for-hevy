@@ -149,7 +149,7 @@ async function shrink(file) {
     const image = new Image();
     image.src = url;
     await image.decode();
-    const qr = await findQr(image, image.naturalWidth, image.naturalHeight, 1600).catch(() => null);
+    const qr = await findQr(image, image.naturalWidth, image.naturalHeight, 2400).catch(() => null);
     const scale = Math.min(1, 1280 / Math.max(image.naturalWidth, image.naturalHeight));
     const canvas = h('canvas');
     canvas.width = Math.round(image.naturalWidth * scale);
@@ -194,17 +194,23 @@ function showResult(result, extra) {
 
 const isLink = (text) => /^https?:\/\//i.test(text ?? '');
 
+let reader = null;
+
 /** Looks for a QR code in a photo or video frame. The reader loads the first time it's needed. */
 async function findQr(source, width, height, limit) {
-  if (!window.jsQR) await import('./jsQR.js');
+  reader ??= import('./zxing.js').then((zxing) => {
+    zxing.prepareZXingModule({ overrides: { locateFile: () => '/zxing_reader.wasm' } });
+    return zxing;
+  });
+  const { readBarcodes } = await reader;
   const scale = Math.min(1, limit / Math.max(width, height));
   const canvas = h('canvas');
   canvas.width = Math.round(width * scale);
   canvas.height = Math.round(height * scale);
   const context = canvas.getContext('2d', { willReadFrequently: true });
   context.drawImage(source, 0, 0, canvas.width, canvas.height);
-  const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
-  return window.jsQR(data, canvas.width, canvas.height)?.data || null;
+  const found = await readBarcodes(context.getImageData(0, 0, canvas.width, canvas.height), { formats: ['QRCode'], tryHarder: true });
+  return found.find((code) => code.text)?.text ?? null;
 }
 
 async function scanQr() {
@@ -218,13 +224,13 @@ async function scanQr() {
   );
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } } });
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } });
     video.srcObject = stream;
     if (mine === view) await video.play();
     while (mine === view) {
-      const text = video.videoWidth ? await findQr(video, video.videoWidth, video.videoHeight, 900) : null;
+      const text = video.videoWidth ? await findQr(video, video.videoWidth, video.videoHeight, 1920) : null;
       if (mine !== view) break;
-      if (isLink(text)) return openQr(text);
+      if (isLink(text)) return openQr(text, frameOf(video));
       if (text) hint.textContent = t.errors.qr_no_link;
       await new Promise((resolve) => setTimeout(resolve, 150));
     }
@@ -238,16 +244,26 @@ async function scanQr() {
   }
 }
 
-async function openQr(link) {
+/** The picture that held the code. Its placard names the machine when the link doesn't. */
+function frameOf(video) {
+  const scale = Math.min(1, 1600 / Math.max(video.videoWidth, video.videoHeight));
+  const canvas = h('canvas');
+  canvas.width = Math.round(video.videoWidth * scale);
+  canvas.height = Math.round(video.videoHeight * scale);
+  canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.85);
+}
+
+async function openQr(link, frame) {
   const mine = show(
     h('h1', { class: 'status' }, t.openingQr),
     h('p', { class: 'hint' }, new URL(link).hostname),
     h('button', { class: 'button', onclick: () => home() }, t.cancel),
   );
   try {
-    const result = await api('identify', { link, language });
+    const result = await api('identify', { link, image: frame.split(',')[1], language });
     if (mine !== view) return;
-    if (result.found) showResult(result, { link });
+    if (result.found) showResult(result, { link, photo: frame });
     else notFound(t.qrUnknown);
   } catch (error) {
     if (!error.handled && mine === view) home(errorText(error.code));

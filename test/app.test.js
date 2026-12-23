@@ -209,3 +209,17 @@ test('a match from shape alone is not called certain when look-alikes exist', as
   assert.equal(data.source, 'shape');
   assert.equal(data.matches[0].confidence, 'medium');
 });
+
+test('Panatta codes are named without opening the page', async () => {
+  const never = () => assert.fail('should not fetch');
+  assert.equal((await readLink(new URL('https://www.panattasport.com/it/product/1FW003.html'), never)).machine, 'Panatta Super High Row');
+  await login();
+  const { data } = await call('identify', { link: 'https://www.panattasport.com/it/product/1FW003.html', image: JPEG });
+  assert.deepEqual([data.name, data.source], ['Panatta Super High Row', 'qr']);
+});
+
+test('a general Panatta link falls back to the placard, with the list of codes', async () => {
+  const page = await readLink(new URL('https://www.panattasport.com/it/product/monolith.html'), async () => ({ status: 403, body: '' }));
+  assert.equal(page.maker, 'Panatta');
+  assert.equal(page.machine, undefined);
+});
